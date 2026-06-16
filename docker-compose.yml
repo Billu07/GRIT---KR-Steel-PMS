@@ -1,0 +1,66 @@
+name: krsl-pms
+
+services:
+  # Dedicated Postgres for the PMS (isolated from the other KR Steel apps).
+  pms-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      TZ: Asia/Dhaka
+      POSTGRES_DB: krsteelpms
+      POSTGRES_USER: krsteelpms
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U krsteelpms -d krsteelpms']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - internal
+
+  # Next.js app. Service name `pms` => network alias `pms` on the shared
+  # reverse-proxy network (unique; must not collide with access-system's `app`).
+  pms:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    env_file: .env
+    environment:
+      - TZ=Asia/Dhaka
+      - NODE_ENV=production
+      - PORT=3000
+    depends_on:
+      pms-db:
+        condition: service_healthy
+    volumes:
+      # Optimized equipment images served at /equipment-images/ (rehosted from
+      # Supabase; see equipment-images/). Read-only.
+      - ./equipment-images:/app/public/equipment-images:ro
+    networks:
+      - internal
+      - web
+
+networks:
+  # Shared reverse-proxy network owned by the krsl-access-system project.
+  web:
+    external: true
+    name: krsl-access-system_web
+  internal:
+
+volumes:
+  pg-data:
