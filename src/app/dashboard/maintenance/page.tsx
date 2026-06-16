@@ -9,10 +9,6 @@ import LogMaintenanceModal from "@/components/LogMaintenanceModal";
 import { toast } from "react-hot-toast";
 
 export default function MaintenanceLogPage() {
-  const { data: rawData, error, isLoading, mutate } = useSWR("/api/maintenance", fetcher, {
-    revalidateOnFocus: false,
-    dedupingInterval: 10000,
-  });
   const FILTER_STATE_KEY = "maintenance-log-filters-v1";
 
   const [isLogModalOpen, setIsLogModalOpen] = useState(false);
@@ -31,7 +27,18 @@ export default function MaintenanceLogPage() {
   const [didLoadFilterState, setDidLoadFilterState] = useState(false);
   const itemsPerPage = 50;
 
+  // Server-side pagination + filtering: filters/page go to the API, which
+  // returns just this 50-row page plus the total matching count. keepPreviousData
+  // keeps the current rows on screen while the next page/filter loads.
+  const swrKey = `/api/maintenance?page=${currentPage}&type=${filterType}&cat=${filterCat}&eq=${filterEq}&freq=${filterFrequency}`;
+  const { data: rawData, error, isLoading, mutate } = useSWR(swrKey, fetcher, {
+    revalidateOnFocus: false,
+    dedupingInterval: 10000,
+    keepPreviousData: true,
+  });
+
   const logs = rawData?.logs || [];
+  const total = rawData?.total || 0;
   const equipmentList = rawData?.equipment || [];
   const categories = rawData?.categories || [];
 
@@ -214,17 +221,10 @@ export default function MaintenanceLogPage() {
     setIsLogModalOpen(true);
   };
 
-  const filteredLogs = logs.filter((log: any) => {
-    let match = true;
-    if (filterType !== "all" && log.type !== filterType) match = false;
-    if (filterEq !== "all" && log.equipmentId.toString() !== filterEq) match = false;
-    if (filterCat !== "all" && log.equipment?.categoryId.toString() !== filterCat) match = false;
-    if (filterFrequency !== "all" && log.task?.frequency !== filterFrequency) match = false;
-    return match;
-  });
-
-  const totalPages = Math.ceil(filteredLogs.length / itemsPerPage);
-  const paginatedLogs = filteredLogs.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  // Rows for the current page come straight from the server (already filtered,
+  // sorted and paginated). `total` is the full match count for the controls.
+  const totalPages = Math.ceil(total / itemsPerPage);
+  const paginatedLogs = logs;
 
   useEffect(() => {
     if (totalPages === 0 && currentPage !== 1) {
@@ -430,7 +430,7 @@ export default function MaintenanceLogPage() {
                 margin: 0,
               }}
             >
-              {filteredLogs.length} records
+              {total} records
             </p>
           </div>
 
@@ -657,7 +657,7 @@ export default function MaintenanceLogPage() {
           {totalPages > 1 && (
             <div className="flex items-center justify-between p-4 border-t border-[#D0CBC0] bg-[#F5F3EF]">
               <span className="text-[11px] font-medium text-[#7A8A93]">
-                Showing {(currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, filteredLogs.length)} of {filteredLogs.length} entries
+                Showing {(currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, total)} of {total} entries
               </span>
               <div className="flex items-center gap-2">
                 <button

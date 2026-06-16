@@ -9,7 +9,10 @@ import EquipmentModal from "@/components/EquipmentModal";
 import { Search, Plus, MapPin, Tag, Edit, Layers } from "lucide-react";
 
 export default function RegistryPage() {
-  const { data: rawData, error, isLoading, mutate } = useSWR("/api/reports", fetcher, {
+  // Lean equipment-only endpoint (registry reads just rawData.equipment) — avoids
+  // pulling the ~29MB /api/reports payload. Search/filter/pagination stay
+  // client-side over the small equipment list, exactly as before.
+  const { data: rawData, error, isLoading, mutate } = useSWR("/api/equipment", fetcher, {
     revalidateOnFocus: false,
     dedupingInterval: 10000,
   });
