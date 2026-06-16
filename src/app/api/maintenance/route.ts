@@ -15,10 +15,30 @@ export async function GET() {
     const [logs, equipment, categories] = await Promise.all([
       prisma.maintenanceHistory.findMany({
         include: {
+          // Trim nested relations to only the fields the UI reads (full
+          // maintenance-row scalars are unchanged). Cuts ~10MB off the payload.
           equipment: {
-            include: { category: true },
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              categoryId: true,
+              model: true,
+              serialNumber: true,
+              capacity: true,
+              category: { select: { id: true, name: true } },
+            },
           },
-          task: true,
+          task: {
+            select: {
+              id: true,
+              taskId: true,
+              taskName: true,
+              taskDetail: true,
+              frequency: true,
+              nextDueDate: true,
+            },
+          },
         },
         orderBy: {
           maintenanceDate: 'desc',

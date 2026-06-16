@@ -9,8 +9,6 @@ export async function GET() {
     const today = startOfDay(new Date());
     const thisMonth = startOfMonth(new Date());
 
-    console.log('Dashboard API: Fetching stats...');
-
     const [logsToday, logsThisMonth, scheduledTasks, totalAssets, inventoryItems, correctiveLogs] = await Promise.all([
       prisma.maintenanceHistory.count({
         where: {
@@ -37,41 +35,39 @@ export async function GET() {
       })
     ]);
 
-    console.log('Dashboard API: Fetching recent activity...');
-
-    const recentLogs = await prisma.maintenanceHistory.findMany({
-      take: 10,
-      orderBy: {
-        performedAt: 'desc',
-      },
-      include: {
-        equipment: true,
-        task: true,
-      },
-    });
-
-    const activeTasks = await prisma.task.findMany({
-      take: 10,
-      orderBy: {
-        updatedAt: 'desc',
-      },
-      include: {
-        equipment: {
-          include: {
-            category: true
+    const [recentLogs, activeTasks, equipment] = await Promise.all([
+      prisma.maintenanceHistory.findMany({
+        take: 10,
+        orderBy: {
+          performedAt: 'desc',
+        },
+        include: {
+          equipment: true,
+          task: true,
+        },
+      }),
+      prisma.task.findMany({
+        take: 10,
+        orderBy: {
+          updatedAt: 'desc',
+        },
+        include: {
+          equipment: {
+            include: {
+              category: true
+            }
           }
         }
-      }
-    });
-
-    const equipment = await prisma.equipment.findMany({
-      orderBy: {
-        code: 'asc',
-      },
-      include: {
-        category: true
-      }
-    });
+      }),
+      prisma.equipment.findMany({
+        orderBy: {
+          code: 'asc',
+        },
+        include: {
+          category: true
+        }
+      }),
+    ]);
 
     return NextResponse.json({
       stats: {

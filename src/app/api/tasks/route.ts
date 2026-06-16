@@ -5,21 +5,22 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const tasks = await prisma.task.findMany({
-      include: {
-        equipment: {
-          include: {
-            category: true
-          }
+    const [tasks, equipment] = await Promise.all([
+      prisma.task.findMany({
+        include: {
+          equipment: {
+            include: {
+              category: true
+            }
+          },
         },
-      },
-      orderBy: { updatedAt: 'desc' },
-    });
-
-    const equipment = await prisma.equipment.findMany({
+        orderBy: { updatedAt: 'desc' },
+      }),
+      prisma.equipment.findMany({
         include: { category: true },
         orderBy: { code: 'asc' }
-    });
+      }),
+    ]);
 
     return NextResponse.json({ tasks, equipment });
   } catch (error) {
