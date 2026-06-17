@@ -6,10 +6,40 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    // Basic data fetching
-    const tasks = await prisma.task.findMany({ orderBy: { updatedAt: 'desc' } });
-    const equipment = await prisma.equipment.findMany({ include: { category: true }, orderBy: { code: 'asc' } });
-    const maintenanceHistory = await prisma.maintenanceHistory.findMany({ include: { equipment: { include: { category: true } }, task: true }, orderBy: { performedAt: 'desc' } });
+    // Basic data fetching (independent queries run in parallel)
+    const [tasks, equipment, maintenanceHistory] = await Promise.all([
+      prisma.task.findMany({ orderBy: { updatedAt: 'desc' } }),
+      prisma.equipment.findMany({ include: { category: true }, orderBy: { code: 'asc' } }),
+      prisma.maintenanceHistory.findMany({
+        include: {
+          // Trim nested relations to only the fields the report UI + exports read
+          // (full maintenance-row scalars unchanged). Cuts ~10MB off the payload.
+          equipment: {
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              categoryId: true,
+              model: true,
+              serialNumber: true,
+              capacity: true,
+              category: { select: { id: true, name: true } },
+            },
+          },
+          task: {
+            select: {
+              id: true,
+              taskId: true,
+              taskName: true,
+              taskDetail: true,
+              frequency: true,
+              nextDueDate: true,
+            },
+          },
+        },
+        orderBy: { performedAt: 'desc' },
+      }),
+    ]);
 
     let inventory: any[] = [];
     

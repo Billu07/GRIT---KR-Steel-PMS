@@ -77,6 +77,7 @@ model Task {
   creator            User                 @relation("TaskCreator", fields: [createdBy], references: [id])
   equipment          Equipment            @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
 
+  @@index([equipmentId])
   @@map("tasks")
 }
 
@@ -102,6 +103,11 @@ model MaintenanceHistory {
   equipment          Equipment       @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
   task               Task?           @relation(fields: [taskId], references: [id])
 
+  @@index([performedAt])
+  @@index([maintenanceDate])
+  @@index([equipmentId])
+  @@index([type])
+  @@index([taskId, type, maintenanceDate])
   @@map("maintenance_history")
 }
 

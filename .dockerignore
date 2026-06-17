@@ -1,0 +1,27 @@
+.git
+node_modules
+.next
+npm-debug.log
+.env
+.env.local
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# Heavy non-code artifacts that don't belong in the image / build context
+reference_assets
+*.docx
+*.xlsx
+*.csv
+*.pdf
+guide.png
+image.png
+test.png
+b64_check.txt
+logo_b64.txt
+*.dump
+
+# Optimized equipment images — bind-mounted into the container at runtime
+# (see docker-compose.yml), so they don't need to be in the build context.
+equipment-images
+

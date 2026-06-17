@@ -10,19 +10,62 @@ const MONTH_BASED_FREQUENCIES = new Set([
   'five_yearly',
 ]);
 
-export async function GET() {
+const PAGE_SIZE = 50;
+
+export async function GET(req: NextRequest) {
   try {
-    const [logs, equipment, categories] = await Promise.all([
+    // Server-side pagination + filtering. The filters mirror the maintenance
+    // page's client-side filters EXACTLY (plain equality), so results are
+    // identical — only now we return one 50-row page instead of all rows.
+    const { searchParams } = new URL(req.url);
+    const pageRaw = parseInt(searchParams.get('page') || '1', 10);
+    const page = Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1;
+    const type = searchParams.get('type') || 'all';
+    const eq = searchParams.get('eq') || 'all';
+    const cat = searchParams.get('cat') || 'all';
+    const freq = searchParams.get('freq') || 'all';
+
+    const where: Record<string, unknown> = {};
+    if (type !== 'all') where.type = type;                                   // log.type === filterType
+    if (eq !== 'all') { const n = parseInt(eq, 10); if (Number.isFinite(n)) where.equipmentId = n; }       // log.equipmentId
+    if (cat !== 'all') { const n = parseInt(cat, 10); if (Number.isFinite(n)) where.equipment = { categoryId: n }; } // log.equipment.categoryId
+    if (freq !== 'all') where.task = { frequency: freq };                    // log.task?.frequency (null task => excluded, matches client)
+
+    const [total, logs, equipment, categories] = await Promise.all([
+      prisma.maintenanceHistory.count({ where }),
       prisma.maintenanceHistory.findMany({
+        where,
         include: {
+          // Trim nested relations to only the fields the UI reads (full
+          // maintenance-row scalars are unchanged). Cuts ~10MB off the payload.
           equipment: {
-            include: { category: true },
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              categoryId: true,
+              model: true,
+              serialNumber: true,
+              capacity: true,
+              category: { select: { id: true, name: true } },
+            },
           },
-          task: true,
+          task: {
+            select: {
+              id: true,
+              taskId: true,
+              taskName: true,
+              taskDetail: true,
+              frequency: true,
+              nextDueDate: true,
+            },
+          },
         },
-        orderBy: {
-          maintenanceDate: 'desc',
-        },
+        // Primary sort matches the previous behaviour; id is a stable tiebreak
+        // so paginated queries never duplicate/skip same-date rows.
+        orderBy: [{ maintenanceDate: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * PAGE_SIZE,
+        take: PAGE_SIZE,
       }),
       prisma.equipment.findMany({
         include: {
@@ -32,7 +75,7 @@ export async function GET() {
       prisma.equipmentCategory.findMany(),
     ]);
 
-    return NextResponse.json({ logs, equipment, categories });
+    return NextResponse.json({ logs, total, equipment, categories });
   } catch (error) {
     console.error('Maintenance fetch error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
